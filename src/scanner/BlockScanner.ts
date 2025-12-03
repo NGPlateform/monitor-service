@@ -1,6 +1,6 @@
 import { createPublicClient, http, webSocket, PublicClient } from 'viem';
 import { ChainConfig } from '../config/types.js';
-import { PrismaClient } from '../generated/prisma/index.js';
+import { PrismaClient } from '../generated/multi-network-prisma/index.js';
 import { RpcManager } from '../utils/RpcManager.js';
 import { LogIndexer } from '../indexer/LogIndexer.js';
 import { TxDecoder } from '../indexer/TxDecoder.js';
@@ -42,6 +42,7 @@ export class BlockScanner {
   private totalBlocksProcessed: number = 0;
   private totalEventsProcessed: number = 0;
   private totalCallsProcessed: number = 0;
+  private networkId: number | null = null;
 
   constructor(
     private readonly config: ChainConfig,
@@ -59,6 +60,26 @@ export class BlockScanner {
     }
 
     this.lastProcessedBlock = BigInt(config.startBlock);
+  }
+
+  // 获取networkId（缓存）
+  private async getNetworkId(): Promise<number> {
+    if (this.networkId !== null) {
+      return this.networkId;
+    }
+
+    const network = await this.prisma.network.findUnique({
+      where: {
+        chainId: this.config.chainId,
+      },
+    });
+
+    if (!network) {
+      throw new Error(`Network not found for chainId: ${this.config.chainId}`);
+    }
+
+    this.networkId = network.id;
+    return this.networkId;
   }
 
   private createHttpClient() {
@@ -99,16 +120,31 @@ export class BlockScanner {
 
   // 加载检查点
   async loadCheckpoint() {
-    const checkpoint = await this.prisma.checkpoint.findUnique({
+    // 先通过chainId查找networkId
+    const network = await this.prisma.network.findUnique({
       where: {
         chainId: this.config.chainId,
+      },
+    });
+
+    if (!network) {
+      logger.warn(
+        { chainId: this.config.chainId },
+        'Network not found, using default start block'
+      );
+      return;
+    }
+
+    const checkpoint = await this.prisma.checkpoint.findUnique({
+      where: {
+        networkId: network.id,
       },
     });
 
     if (checkpoint) {
       this.lastProcessedBlock = checkpoint.lastProcessedBlock;
       logger.info(
-        { chainId: this.config.chainId, block: this.lastProcessedBlock.toString() },
+        { chainId: this.config.chainId, networkId: network.id, block: this.lastProcessedBlock.toString() },
         'Loaded checkpoint'
       );
     }
@@ -116,12 +152,27 @@ export class BlockScanner {
 
   // 保存检查点
   private async saveCheckpoint(blockNumber: bigint) {
-    await this.prisma.checkpoint.upsert({
+    // 先通过chainId查找networkId
+    const network = await this.prisma.network.findUnique({
       where: {
         chainId: this.config.chainId,
       },
+    });
+
+    if (!network) {
+      logger.error(
+        { chainId: this.config.chainId },
+        'Network not found, cannot save checkpoint'
+      );
+      return;
+    }
+
+    await this.prisma.checkpoint.upsert({
+      where: {
+        networkId: network.id,
+      },
       create: {
-        chainId: this.config.chainId,
+        networkId: network.id,
         lastProcessedBlock: blockNumber,
       },
       update: {
@@ -266,17 +317,18 @@ export class BlockScanner {
 
       // 只保存包含相关合约活动的区块
       if (relevantBlocks.length > 0) {
+        const networkId = await this.getNetworkId();
         await this.prisma.$transaction(
           relevantBlocks.map((block) => 
             this.prisma.block.upsert({
               where: {
-                chainId_blockNumber: {
-                  chainId: this.config.chainId,
+                networkId_blockNumber: {
+                  networkId: networkId,
                   blockNumber: block.number,
                 },
               },
               create: {
-                chainId: this.config.chainId,
+                networkId: networkId,
                 blockNumber: block.number,
                 blockHash: block.hash,
                 parentHash: block.parentHash,
@@ -516,10 +568,11 @@ export class BlockScanner {
 
   // 检查区块重组
   async checkReorg(blockNumber: bigint, blockHash: string): Promise<boolean> {
+    const networkId = await this.getNetworkId();
     const block = await this.prisma.block.findUnique({
       where: {
-        chainId_blockNumber: {
-          chainId: this.config.chainId,
+        networkId_blockNumber: {
+          networkId: networkId,
           blockNumber,
         },
       },
@@ -533,6 +586,7 @@ export class BlockScanner {
       logger.warn(
         {
           chainId: this.config.chainId,
+          networkId: networkId,
           blockNumber: blockNumber.toString(),
           storedHash: block.blockHash,
           newHash: blockHash,
@@ -543,7 +597,7 @@ export class BlockScanner {
       // 记录异常
       await this.prisma.anomaly.create({
         data: {
-          chainId: this.config.chainId,
+          networkId: networkId,
           type: 'reorg',
           key: blockNumber.toString(),
           details: {

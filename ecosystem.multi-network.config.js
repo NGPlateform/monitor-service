@@ -12,8 +12,8 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         CONFIG_PATH: 'config/multi-network.json',
-        MANAGEMENT_DATABASE_URL: process.env.MANAGEMENT_DATABASE_URL,
-        MONITOR_DATABASE_URL: process.env.MONITOR_DATABASE_URL,
+        MANAGEMENT_DATABASE_URL: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_management',
+        MONITOR_DATABASE_URL: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_bsc',
         LOG_LEVEL: 'info',
       },
       error_file: './logs/bsc-error.log',
@@ -34,8 +34,8 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         CONFIG_PATH: 'config/multi-network.json',
-        MANAGEMENT_DATABASE_URL: process.env.MANAGEMENT_DATABASE_URL,
-        MONITOR_DATABASE_URL: process.env.MONITOR_DATABASE_URL,
+        MANAGEMENT_DATABASE_URL: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_management',
+        MONITOR_DATABASE_URL: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_bsc_testnet',
         LOG_LEVEL: 'info',
       },
       error_file: './logs/bsc-testnet-error.log',
@@ -56,8 +56,8 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         CONFIG_PATH: 'config/multi-network.json',
-        MANAGEMENT_DATABASE_URL: process.env.MANAGEMENT_DATABASE_URL,
-        MONITOR_DATABASE_URL: process.env.MONITOR_DATABASE_URL,
+        MANAGEMENT_DATABASE_URL: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_management',
+        MONITOR_DATABASE_URL: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_polygon',
         LOG_LEVEL: 'info',
       },
       error_file: './logs/polygon-error.log',
@@ -100,8 +100,8 @@ module.exports = {
       env: {
         NODE_ENV: 'production',
         CONFIG_PATH: 'config/multi-network.json',
-        MANAGEMENT_DATABASE_URL: process.env.MANAGEMENT_DATABASE_URL,
-        MONITOR_DATABASE_URL: process.env.MONITOR_DATABASE_URL,
+        MANAGEMENT_DATABASE_URL: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_management',
+        MONITOR_DATABASE_URL: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_ethereum',
         LOG_LEVEL: 'info',
       },
       error_file: './logs/ethereum-error.log',
@@ -132,9 +132,9 @@ module.exports = {
       time: true,
     },
     
-    // API Server
+    // API Server (需要支持多数据库查询)
     {
-      name: 'ngp-monitor-api',
+      name: 'monitor-service-api-prod',
       script: 'dist/api/index.js',
       instances: 1,
       autorestart: true,
@@ -142,8 +142,13 @@ module.exports = {
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
-        API_PORT: 3001,
-        MONITOR_DATABASE_URL: process.env.MONITOR_DATABASE_URL,
+        API_PORT: 3002,
+        // API需要知道所有数据库的连接信息
+        MONITOR_DATABASE_URL_BSC: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_bsc',
+        MONITOR_DATABASE_URL_POLYGON: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_polygon',
+        MONITOR_DATABASE_URL_ETHEREUM: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_ethereum',
+        MONITOR_DATABASE_URL_BSC_TESTNET: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_bsc_testnet',
+        MANAGEMENT_DATABASE_URL: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_management',
         LOG_LEVEL: 'info',
       },
       error_file: './logs/api-error.log',

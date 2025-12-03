@@ -1,5 +1,5 @@
 import { PrismaClient as ManagementPrismaClient } from '../generated/management/index.js';
-import { PrismaClient as MonitorPrismaClient } from '../generated/prisma/index.js';
+import { PrismaClient as MonitorPrismaClient } from '../generated/multi-network-prisma/index.js';
 import pino from 'pino';
 
 const logger = pino({

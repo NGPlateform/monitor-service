@@ -1,6 +1,6 @@
 import { createPublicClient, http, Transaction, TransactionReceipt } from 'viem';
 import { ChainConfig } from '../config/types.js';
-import { PrismaClient } from '../generated/prisma/index.js';
+import { PrismaClient } from '../generated/multi-network-prisma/index.js';
 import { AbiRegistry } from '../registry/abi.js';
 import { ClaimDataProcessor } from '../services/ClaimDataProcessor.js';
 import pino from 'pino';
@@ -21,6 +21,7 @@ const logger = pino({
 export class TxDecoder {
   private client: ReturnType<typeof createPublicClient>;
   private claimDataProcessor?: ClaimDataProcessor;
+  private networkId: number | null = null;
 
   constructor(
     private readonly config: ChainConfig,
@@ -51,6 +52,26 @@ export class TxDecoder {
     if (managementDatabaseUrl) {
       this.claimDataProcessor = new ClaimDataProcessor(managementDatabaseUrl);
     }
+  }
+
+  // 获取networkId（缓存）
+  private async getNetworkId(): Promise<number> {
+    if (this.networkId !== null) {
+      return this.networkId;
+    }
+
+    const network = await this.prisma.network.findUnique({
+      where: {
+        chainId: this.config.chainId,
+      },
+    });
+
+    if (!network) {
+      throw new Error(`Network not found for chainId: ${this.config.chainId}`);
+    }
+
+    this.networkId = network.id;
+    return this.networkId;
   }
 
   // 获取区块内的交易
@@ -143,6 +164,7 @@ export class TxDecoder {
 
   // 解析并存储交易
   async processTransactions(transactions: Transaction[], blockTimestamp: bigint): Promise<number> {
+    const networkId = await this.getNetworkId();
     const functionCalls = [];
     const monitoredAddresses = new Set(this.abiRegistry.getAllAddresses());
 
@@ -185,9 +207,9 @@ export class TxDecoder {
         // 解析参数
         const args = iface.decodeFunctionData(method, tx.input);
 
-        // 准备函数调用数据
+        // 准备函数调用数据（使用networkId而不是chainId）
         const callData = {
-          chainId: this.config.chainId,
+          networkId: networkId,
           blockNumber: tx.blockNumber!,
           txHash: tx.hash,
           contractAddress: toAddress,
@@ -217,8 +239,8 @@ export class TxDecoder {
           functionCalls.map((call) =>
             this.prisma.functionCall.upsert({
               where: {
-                chainId_txHash: {
-                  chainId: call.chainId,
+                networkId_txHash: {
+                  networkId: call.networkId,
                   txHash: call.txHash,
                 },
               },
@@ -234,8 +256,8 @@ export class TxDecoder {
           try {
             await this.prisma.functionCall.upsert({
               where: {
-                chainId_txHash: {
-                  chainId: call.chainId,
+                networkId_txHash: {
+                  networkId: call.networkId,
                   txHash: call.txHash,
                 },
               },
@@ -251,6 +273,7 @@ export class TxDecoder {
       logger.info(
         {
           chainId: this.config.chainId,
+          networkId: networkId,
           callCount: functionCalls.length,
         },
         'Processed and saved function calls'
@@ -315,6 +338,7 @@ export class TxDecoder {
   // 处理交易receipt中的事件日志
   async processTransactionLogs(receipt: TransactionReceipt, timestamp: Date): Promise<void> {
     try {
+      const networkId = await this.getNetworkId();
       const events = [];
 
       for (const log of receipt.logs) {
@@ -336,9 +360,9 @@ export class TxDecoder {
             continue;
           }
 
-          // 构建事件数据，处理BigInt类型，只包含schema中存在的字段
+          // 构建事件数据，处理BigInt类型，只包含schema中存在的字段（使用networkId而不是chainId）
           const eventData = {
-            chainId: this.config.chainId,
+            networkId: networkId,
             blockNumber: Number(log.blockNumber),
             txHash: log.transactionHash || '',
             logIndex: Number(log.logIndex),
@@ -390,8 +414,8 @@ export class TxDecoder {
             events.map((event) =>
               this.prisma.event.upsert({
                 where: {
-                  chainId_txHash_logIndex: {
-                    chainId: event.chainId,
+                  networkId_txHash_logIndex: {
+                    networkId: event.networkId,
                     txHash: event.txHash,
                     logIndex: event.logIndex,
                   },
@@ -408,8 +432,8 @@ export class TxDecoder {
             try {
               await this.prisma.event.upsert({
                 where: {
-                  chainId_txHash_logIndex: {
-                    chainId: event.chainId,
+                  networkId_txHash_logIndex: {
+                    networkId: event.networkId,
                     txHash: event.txHash,
                     logIndex: event.logIndex,
                   },
@@ -425,7 +449,8 @@ export class TxDecoder {
 
         logger.info(
           { 
-            chainId: this.config.chainId, 
+            chainId: this.config.chainId,
+            networkId: networkId,
             eventCount: events.length,
             txHash: receipt.transactionHash
           },

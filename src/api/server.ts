@@ -1,7 +1,7 @@
 import express, { Request, Response } from 'express';
-import { PrismaClient } from '../generated/prisma/index.js';
 import pino from 'pino';
 import pinoHttp from 'pino-http';
+import { getPrismaClient, getPrismaClientByChainId, getAvailableNetworks } from './database-manager.js';
 
 const logger = pino({
   transport: {
@@ -10,7 +10,6 @@ const logger = pino({
 });
 
 const app = express();
-const prisma = new PrismaClient();
 
 // 中间件
 app.use(express.json());
@@ -26,37 +25,72 @@ app.get('/api/contracts', async (req: Request, res: Response) => {
   try {
     const { chainId, network } = req.query;
     
-    const where: any = {};
-    if (chainId) {
-      where.chainId = BigInt(chainId as string);
+    // 根据network或chainId选择数据库
+    let prisma;
+    if (network) {
+      prisma = getPrismaClient(network as string);
+    } else if (chainId) {
+      prisma = getPrismaClientByChainId(chainId as string);
+    } else {
+      // 如果没有指定网络，查询所有网络
+      const networks = getAvailableNetworks();
+      const allContracts = await Promise.all(
+        networks.map(async (net) => {
+          const client = getPrismaClient(net);
+          const contracts = await client.contract.findMany({
+            orderBy: { createdAt: 'desc' },
+            include: {
+              network: {
+                select: {
+                  name: true,
+                  chainId: true,
+                  displayName: true,
+                },
+              },
+            },
+          });
+          return { network: net, contracts };
+        })
+      );
+      
+      return res.json({
+        success: true,
+        data: allContracts.flatMap(item => item.contracts),
+        count: allContracts.reduce((sum, item) => sum + item.contracts.length, 0),
+        byNetwork: allContracts.reduce((acc, item) => {
+          acc[item.network] = item.contracts;
+          return acc;
+        }, {} as Record<string, any[]>),
+      });
     }
+    
+    const where: any = {};
     
     const contracts = await prisma.contract.findMany({
       where,
       orderBy: { createdAt: 'desc' },
+      include: {
+        network: {
+          select: {
+            name: true,
+            chainId: true,
+            displayName: true,
+          },
+        },
+      },
     });
-    
-    // 按网络分组
-    const contractsByNetwork = contracts.reduce((acc: any, contract: any) => {
-      const chainId = contract.chainId.toString();
-      if (!acc[chainId]) {
-        acc[chainId] = [];
-      }
-      acc[chainId].push(contract);
-      return acc;
-    }, {} as Record<string, any[]>);
     
     res.json({
       success: true,
       data: contracts,
       count: contracts.length,
-      byNetwork: contractsByNetwork,
     });
   } catch (error) {
     logger.error({ error }, 'Failed to fetch contracts');
     res.status(500).json({
       success: false,
       error: 'Failed to fetch contracts',
+      message: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 });
@@ -65,7 +99,20 @@ app.get('/api/contracts', async (req: Request, res: Response) => {
 app.get('/api/contracts/:address/events', async (req: Request, res: Response) => {
   try {
     const { address } = req.params;
-    const { page = 1, limit = 50, eventName, chainId } = req.query;
+    const { page = 1, limit = 50, eventName, chainId, network } = req.query;
+    
+    // 根据network或chainId选择数据库
+    let prisma;
+    if (network) {
+      prisma = getPrismaClient(network as string);
+    } else if (chainId) {
+      prisma = getPrismaClientByChainId(chainId as string);
+    } else {
+      return res.status(400).json({
+        success: false,
+        error: 'network or chainId parameter is required',
+      });
+    }
     
     const skip = (Number(page) - 1) * Number(limit);
     
@@ -77,16 +124,19 @@ app.get('/api/contracts/:address/events', async (req: Request, res: Response) =>
       where.eventName = eventName;
     }
     
-    if (chainId) {
-      where.chainId = BigInt(chainId as string);
-    }
-    
     const [events, total] = await Promise.all([
       prisma.event.findMany({
         where,
         orderBy: { blockNumber: 'desc' },
         skip,
         take: Number(limit),
+        include: {
+          contract: {
+            select: {
+              name: true,
+            },
+          },
+        },
       }),
       prisma.event.count({ where }),
     ]);
@@ -106,6 +156,7 @@ app.get('/api/contracts/:address/events', async (req: Request, res: Response) =>
     res.status(500).json({
       success: false,
       error: 'Failed to fetch contract events',
+      message: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 });
@@ -114,7 +165,20 @@ app.get('/api/contracts/:address/events', async (req: Request, res: Response) =>
 app.get('/api/contracts/:address/function-calls', async (req: Request, res: Response) => {
   try {
     const { address } = req.params;
-    const { page = 1, limit = 50, methodName, chainId } = req.query;
+    const { page = 1, limit = 50, methodName, chainId, network } = req.query;
+    
+    // 根据network或chainId选择数据库
+    let prisma;
+    if (network) {
+      prisma = getPrismaClient(network as string);
+    } else if (chainId) {
+      prisma = getPrismaClientByChainId(chainId as string);
+    } else {
+      return res.status(400).json({
+        success: false,
+        error: 'network or chainId parameter is required',
+      });
+    }
     
     const skip = (Number(page) - 1) * Number(limit);
     
@@ -126,16 +190,19 @@ app.get('/api/contracts/:address/function-calls', async (req: Request, res: Resp
       where.methodName = methodName;
     }
     
-    if (chainId) {
-      where.chainId = BigInt(chainId as string);
-    }
-    
     const [functionCalls, total] = await Promise.all([
       prisma.functionCall.findMany({
         where,
         orderBy: { blockNumber: 'desc' },
         skip,
         take: Number(limit),
+        include: {
+          contract: {
+            select: {
+              name: true,
+            },
+          },
+        },
       }),
       prisma.functionCall.count({ where }),
     ]);
@@ -155,6 +222,7 @@ app.get('/api/contracts/:address/function-calls', async (req: Request, res: Resp
     res.status(500).json({
       success: false,
       error: 'Failed to fetch function calls',
+      message: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 });
@@ -162,21 +230,35 @@ app.get('/api/contracts/:address/function-calls', async (req: Request, res: Resp
 // 获取最新事件
 app.get('/api/events/latest', async (req: Request, res: Response) => {
   try {
-    const { limit = 100, chainId } = req.query;
+    const { limit = 100, chainId, network } = req.query;
     
-    const where: any = {};
-    if (chainId) {
-      where.chainId = BigInt(chainId as string);
+    // 根据network或chainId选择数据库
+    let prisma;
+    if (network) {
+      prisma = getPrismaClient(network as string);
+    } else if (chainId) {
+      prisma = getPrismaClientByChainId(chainId as string);
+    } else {
+      return res.status(400).json({
+        success: false,
+        error: 'network or chainId parameter is required',
+      });
     }
     
     const events = await prisma.event.findMany({
-      where,
       orderBy: { blockNumber: 'desc' },
       take: Number(limit),
       include: {
         contract: {
           select: {
             name: true,
+          },
+        },
+        network: {
+          select: {
+            name: true,
+            chainId: true,
+            displayName: true,
           },
         },
       },
@@ -192,6 +274,7 @@ app.get('/api/events/latest', async (req: Request, res: Response) => {
     res.status(500).json({
       success: false,
       error: 'Failed to fetch latest events',
+      message: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 });
@@ -199,21 +282,35 @@ app.get('/api/events/latest', async (req: Request, res: Response) => {
 // 获取最新函数调用
 app.get('/api/function-calls/latest', async (req: Request, res: Response) => {
   try {
-    const { limit = 100, chainId } = req.query;
+    const { limit = 100, chainId, network } = req.query;
     
-    const where: any = {};
-    if (chainId) {
-      where.chainId = BigInt(chainId as string);
+    // 根据network或chainId选择数据库
+    let prisma;
+    if (network) {
+      prisma = getPrismaClient(network as string);
+    } else if (chainId) {
+      prisma = getPrismaClientByChainId(chainId as string);
+    } else {
+      return res.status(400).json({
+        success: false,
+        error: 'network or chainId parameter is required',
+      });
     }
     
     const functionCalls = await prisma.functionCall.findMany({
-      where,
       orderBy: { blockNumber: 'desc' },
       take: Number(limit),
       include: {
         contract: {
           select: {
             name: true,
+          },
+        },
+        network: {
+          select: {
+            name: true,
+            chainId: true,
+            displayName: true,
           },
         },
       },
@@ -229,6 +326,7 @@ app.get('/api/function-calls/latest', async (req: Request, res: Response) => {
     res.status(500).json({
       success: false,
       error: 'Failed to fetch latest function calls',
+      message: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 });
@@ -236,45 +334,101 @@ app.get('/api/function-calls/latest', async (req: Request, res: Response) => {
 // 获取统计信息
 app.get('/api/stats', async (req: Request, res: Response) => {
   try {
-    const { chainId } = req.query;
+    const { chainId, network } = req.query;
     
-    const where: any = {};
-    if (chainId) {
-      where.chainId = BigInt(chainId as string);
+    // 如果没有指定网络，返回所有网络的统计
+    if (!network && !chainId) {
+      const networks = getAvailableNetworks();
+      const allStats = await Promise.all(
+        networks.map(async (net) => {
+          try {
+            const prisma = getPrismaClient(net);
+            const [contractCount, eventCount, functionCallCount, latestBlock] = await Promise.all([
+              prisma.contract.count(),
+              prisma.event.count(),
+              prisma.functionCall.count(),
+              prisma.block.findFirst({
+                orderBy: { blockNumber: 'desc' },
+                select: { blockNumber: true },
+              }),
+            ]);
+            
+            const networkInfo = await prisma.network.findFirst({
+              select: {
+                name: true,
+                chainId: true,
+                displayName: true,
+              },
+            });
+            
+            return {
+              network: net,
+              chainId: networkInfo?.chainId.toString() || '',
+              displayName: networkInfo?.displayName || net,
+              contracts: contractCount,
+              events: eventCount,
+              functionCalls: functionCallCount,
+              latestBlock: latestBlock?.blockNumber.toString() || '0',
+            };
+          } catch (error) {
+            logger.error({ error, network: net }, 'Failed to fetch stats for network');
+            return {
+              network: net,
+              error: error instanceof Error ? error.message : 'Unknown error',
+            };
+          }
+        })
+      );
+      
+      return res.json({
+        success: true,
+        data: {
+          byNetwork: allStats,
+          total: {
+            contracts: allStats.reduce((sum, stat) => sum + (stat.contracts || 0), 0),
+            events: allStats.reduce((sum, stat) => sum + (stat.events || 0), 0),
+            functionCalls: allStats.reduce((sum, stat) => sum + (stat.functionCalls || 0), 0),
+          },
+        },
+      });
     }
     
-    const [contractCount, eventCount, functionCallCount, latestBlock, networkStats] = await Promise.all([
-      prisma.contract.count({ where }),
-      prisma.event.count({ where }),
-      prisma.functionCall.count({ where }),
+    // 根据network或chainId选择数据库
+    let prisma;
+    if (network) {
+      prisma = getPrismaClient(network as string);
+    } else {
+      prisma = getPrismaClientByChainId(chainId as string);
+    }
+    
+    const [contractCount, eventCount, functionCallCount, latestBlock] = await Promise.all([
+      prisma.contract.count(),
+      prisma.event.count(),
+      prisma.functionCall.count(),
       prisma.block.findFirst({
-        where,
         orderBy: { blockNumber: 'desc' },
-        select: { blockNumber: true, chainId: true },
-      }),
-      prisma.contract.groupBy({
-        by: ['chainId'],
-        _count: {
-          id: true,
-        },
+        select: { blockNumber: true },
       }),
     ]);
     
-    // 按网络统计
-    const networkBreakdown = networkStats.map((stat: any) => ({
-      chainId: stat.chainId.toString(),
-      contractCount: stat._count.id,
-    }));
+    const networkInfo = await prisma.network.findFirst({
+      select: {
+        name: true,
+        chainId: true,
+        displayName: true,
+      },
+    });
     
     res.json({
       success: true,
       data: {
+        network: network || chainId,
+        chainId: networkInfo?.chainId.toString() || '',
+        displayName: networkInfo?.displayName || '',
         contracts: contractCount,
         events: eventCount,
         functionCalls: functionCallCount,
-        latestBlock: latestBlock?.blockNumber || 0,
-        latestBlockChainId: latestBlock?.chainId?.toString(),
-        byNetwork: networkBreakdown,
+        latestBlock: latestBlock?.blockNumber.toString() || '0',
       },
     });
   } catch (error) {
@@ -282,6 +436,7 @@ app.get('/api/stats', async (req: Request, res: Response) => {
     res.status(500).json({
       success: false,
       error: 'Failed to fetch stats',
+      message: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 });
@@ -289,21 +444,47 @@ app.get('/api/stats', async (req: Request, res: Response) => {
 // 获取网络列表
 app.get('/api/networks', async (req: Request, res: Response) => {
   try {
-    const networks = await prisma.contract.groupBy({
-      by: ['chainId'],
-      _count: {
-        id: true,
-      },
-      _max: {
-        createdAt: true,
-      },
-    });
-    
-    const networkList = networks.map((network: any) => ({
-      chainId: network.chainId.toString(),
-      contractCount: network._count.id,
-      lastActivity: network._max.createdAt,
-    }));
+    const availableNetworks = getAvailableNetworks();
+    const networkList = await Promise.all(
+      availableNetworks.map(async (net) => {
+        try {
+          const prisma = getPrismaClient(net);
+          const networkInfo = await prisma.network.findFirst({
+            select: {
+              name: true,
+              chainId: true,
+              displayName: true,
+              isActive: true,
+              lastBlock: true,
+              lastUpdated: true,
+            },
+          });
+          
+          const contractCount = await prisma.contract.count();
+          const latestEvent = await prisma.event.findFirst({
+            orderBy: { createdAt: 'desc' },
+            select: { createdAt: true },
+          });
+          
+          return {
+            network: net,
+            chainId: networkInfo?.chainId.toString() || '',
+            displayName: networkInfo?.displayName || net,
+            isActive: networkInfo?.isActive ?? false,
+            contractCount,
+            lastActivity: latestEvent?.createdAt || null,
+            lastBlock: networkInfo?.lastBlock?.toString() || null,
+            lastUpdated: networkInfo?.lastUpdated || null,
+          };
+        } catch (error) {
+          logger.error({ error, network: net }, 'Failed to fetch network info');
+          return {
+            network: net,
+            error: error instanceof Error ? error.message : 'Unknown error',
+          };
+        }
+      })
+    );
     
     res.json({
       success: true,
@@ -315,6 +496,7 @@ app.get('/api/networks', async (req: Request, res: Response) => {
     res.status(500).json({
       success: false,
       error: 'Failed to fetch networks',
+      message: error instanceof Error ? error.message : 'Unknown error',
     });
   }
 });

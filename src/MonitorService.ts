@@ -1,4 +1,4 @@
-import { PrismaClient } from './generated/prisma/index.js';
+import { PrismaClient } from './generated/multi-network-prisma/index.js';
 import { ChainConfig } from './config/types.js';
 import { AbiRegistry } from './registry/abi.js';
 import { BlockScanner } from './scanner/BlockScanner.js';
@@ -136,16 +136,31 @@ export class MonitorService {
 
   // 注册合约到数据库
   private async registerContracts() {
+    // 先获取networkId
+    const network = await this.prisma.network.findUnique({
+      where: {
+        chainId: this.currentConfig.chainId,
+      },
+    });
+
+    if (!network) {
+      logger.error(
+        { chainId: this.currentConfig.chainId },
+        'Network not found, cannot register contracts'
+      );
+      return;
+    }
+
     for (const contract of this.currentConfig.contracts) {
       await this.prisma.contract.upsert({
         where: {
-          address_chainId: {
+          networkId_address: {
+            networkId: network.id,
             address: contract.address.toLowerCase(),
-            chainId: this.currentConfig.chainId,
           },
         },
         create: {
-          chainId: this.currentConfig.chainId,
+          networkId: network.id,
           address: contract.address.toLowerCase(),
           name: contract.name,
           abiVersion: '1.0.0', // TODO: 版本管理
@@ -159,6 +174,7 @@ export class MonitorService {
     logger.info(
       {
         chainId: this.currentConfig.chainId,
+        networkId: network.id,
         contractCount: this.currentConfig.contracts.length,
       },
       'Registered contracts'

@@ -1,4 +1,4 @@
-import { PrismaClient } from '../generated/prisma/index.js';
+import { PrismaClient } from '../generated/multi-network-prisma/index.js';
 
 export type Db = ReturnType<typeof getDb>;
 

@@ -1,6 +1,6 @@
 import { createPublicClient, http, Log, parseAbiItem } from 'viem';
 import { ChainConfig } from '../config/types.js';
-import { PrismaClient } from '../generated/prisma/index.js';
+import { PrismaClient } from '../generated/multi-network-prisma/index.js';
 import { AbiRegistry } from '../registry/abi.js';
 import { RpcManager } from '../utils/RpcManager.js';
 import { ClaimDataProcessor } from '../services/ClaimDataProcessor.js';
@@ -23,6 +23,7 @@ export class LogIndexer {
   private client!: ReturnType<typeof createPublicClient>;
   private rpcManager: RpcManager;
   private claimDataProcessor?: ClaimDataProcessor;
+  private networkId: number | null = null;
 
   constructor(
     private readonly config: ChainConfig,
@@ -37,6 +38,26 @@ export class LogIndexer {
     if (managementDatabaseUrl) {
       this.claimDataProcessor = new ClaimDataProcessor(managementDatabaseUrl);
     }
+  }
+
+  // 获取networkId（缓存）
+  private async getNetworkId(): Promise<number> {
+    if (this.networkId !== null) {
+      return this.networkId;
+    }
+
+    const network = await this.prisma.network.findUnique({
+      where: {
+        chainId: this.config.chainId,
+      },
+    });
+
+    if (!network) {
+      throw new Error(`Network not found for chainId: ${this.config.chainId}`);
+    }
+
+    this.networkId = network.id;
+    return this.networkId;
   }
 
   private createClient() {
@@ -350,6 +371,7 @@ export class LogIndexer {
 
   // 解析并存储日志
   async processLogs(logs: Log[]): Promise<number> {
+    const networkId = await this.getNetworkId();
     const events = [];
 
     for (const log of logs) {
@@ -383,9 +405,9 @@ export class LogIndexer {
           continue;
         }
 
-        // 准备事件数据
+        // 准备事件数据（使用networkId而不是chainId）
         const eventData = {
-          chainId: this.config.chainId,
+          networkId: networkId,
           blockNumber: log.blockNumber,
           txHash: log.transactionHash,
           logIndex: log.logIndex,
@@ -423,8 +445,8 @@ export class LogIndexer {
         events.map((event) =>
           this.prisma.event.upsert({
             where: {
-              chainId_txHash_logIndex: {
-                chainId: event.chainId,
+              networkId_txHash_logIndex: {
+                networkId: event.networkId,
                 txHash: event.txHash || '',
                 logIndex: event.logIndex || 0,
               },
@@ -448,6 +470,7 @@ export class LogIndexer {
       logger.info(
         {
           chainId: this.config.chainId,
+          networkId: networkId,
           eventCount: events.length,
         },
         'Processed and saved events'
