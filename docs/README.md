@@ -115,8 +115,8 @@ MONITOR_DATABASE_URL=mysql://root@localhost:3306/ngp_monitor
 # DATABASE_URL=mysql://root@localhost:3306/ngp_db
 
 # API端口配置
-API_PORT=3001              # 数据查询API端口
-MONITOR_API_PORT=3002      # 监控管理API端口
+API_PORT=3001              # 数据查询API端口（monitor-service）
+MONITOR_API_PORT=8001      # 监控管理API端口（与数据查询API共用端口）
 
 # 日志级别
 LOG_LEVEL=info
@@ -156,28 +156,28 @@ npm run cli sync-contracts -- --network bsc-testnet
 
 ### API调用
 ```bash
-# 获取所有合约（数据查询API，端口3001）
-curl "http://localhost:3001/api/contracts?chainId=97"
+# 获取所有合约（monitor-service 数据查询API，端口8001）
+curl "http://localhost:8001/api/contracts?chainId=97"
 
 # 获取合约事件
-curl "http://localhost:3001/api/contracts/0x.../events?chainId=97"
+curl "http://localhost:8001/api/contracts/0x.../events?chainId=97"
 
 # 获取统计信息
-curl "http://localhost:3001/api/stats"
+curl "http://localhost:8001/api/stats"
 
-# 获取监控服务状态（监控管理API，端口3002）
-curl "http://localhost:3002/api/monitor/status"
+# 获取监控服务状态（monitor-service 监控管理API，端口8001）
+curl "http://localhost:8001/api/monitor/status"
 ```
 
 ## 🔍 监控和运维
 
 ### 健康检查
 ```bash
-# 检查数据查询API状态（端口3001）
-curl "http://localhost:3001/health"
+# 检查monitor-service数据查询API状态（端口8001）
+curl "http://localhost:8001/health"
 
-# 检查监控管理API状态（端口3002）
-curl "http://localhost:3002/api/monitor/health"
+# 检查monitor-service监控管理API状态（端口8001）
+curl "http://localhost:8001/api/monitor/health"
 
 # 查看日志
 tail -f logs/monitor.log

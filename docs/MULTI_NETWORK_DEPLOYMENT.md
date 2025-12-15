@@ -163,10 +163,10 @@ pm2 restart ngp-api-service
 pm2 list
 
 # 测试API
-curl http://localhost:3002/api/networks
-curl http://localhost:3002/api/stats?network=bsc
-curl http://localhost:3002/api/stats?network=polygon
-curl http://localhost:3002/api/stats?network=ethereum
+curl http://localhost:8001/api/networks
+curl http://localhost:8001/api/stats?network=bsc
+curl http://localhost:8001/api/stats?network=polygon
+curl http://localhost:8001/api/stats?network=ethereum
 
 # 检查数据库数据
 mysql -u ngp_user -pngp_password_2024 -e "SELECT COUNT(*) FROM ngp_monitor_bsc.events;"

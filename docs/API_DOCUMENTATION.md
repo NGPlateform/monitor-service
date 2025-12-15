@@ -5,7 +5,7 @@
 NGP Monitor Service 提供两套API服务：
 
 1. **数据查询API** (端口 3001) - 提供合约、事件、函数调用等数据的查询接口
-2. **监控管理API** (端口 3002) - 提供监控服务状态查询和控制接口
+2. **监控管理API** (端口 8001) - 提供监控服务状态查询和控制接口
 
 ## 🚀 数据查询API (端口 3001)
 
@@ -313,8 +313,8 @@ curl "http://localhost:3001/api/networks"
 
 ### 基础信息
 
-- **基础URL**: `http://localhost:3002`
-- **默认端口**: 3002 (可通过 `MONITOR_API_PORT` 环境变量配置)
+- **基础URL**: `http://localhost:8001`
+- **默认端口**: 8001 (可通过 `MONITOR_API_PORT` 环境变量配置)
 - **启动命令**: `tsx src/api-server.ts`
 
 ### 健康检查

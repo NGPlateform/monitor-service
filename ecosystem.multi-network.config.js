@@ -142,7 +142,7 @@ module.exports = {
       max_memory_restart: '512M',
       env: {
         NODE_ENV: 'production',
-        API_PORT: 3002,
+        API_PORT: 8001,
         // API需要知道所有数据库的连接信息
         MONITOR_DATABASE_URL_BSC: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_bsc',
         MONITOR_DATABASE_URL_POLYGON: 'mysql://ngp_user:ngp_password_2024@localhost:3306/ngp_monitor_polygon',

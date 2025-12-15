@@ -466,8 +466,8 @@ MONITOR_DATABASE_URL=mysql://root@localhost:3306/ngp_monitor
 # DATABASE_URL=mysql://root@localhost:3306/ngp_db
 
 # API端口配置
-API_PORT=3001              # 数据查询API端口
-MONITOR_API_PORT=3002      # 监控管理API端口
+API_PORT=8001              # monitor-service 数据查询API端口
+MONITOR_API_PORT=8001      # monitor-service 监控管理API端口（通常与数据查询API共用端口）
 
 # 日志级别
 LOG_LEVEL=info
@@ -521,11 +521,11 @@ npm run cli start -- --network bsc-testnet --start-block 65574200
 # 启动所有网络
 npm run cli start -- --all
 
-# 启动数据查询API服务器（端口3001）
-npm run api-server
+# 启动monitor-service数据查询API服务器（端口8001）
+API_PORT=8001 npm run api-server
 
-# 启动监控管理API服务器（端口3002）
-tsx src/api-server.ts
+# 启动monitor-service监控管理API服务器（端口8001）
+MONITOR_API_PORT=8001 tsx src/api-server.ts
 ```
 
 ### 4. 监控命令
@@ -536,11 +536,11 @@ npm run cli network status
 # 同步合约
 npm run cli sync-contracts -- --network bsc-testnet
 
-# 查看统计信息（数据查询API，端口3001）
-curl http://localhost:3001/api/stats?chainId=97
+# 查看统计信息（monitor-service 数据查询API，端口8001）
+curl http://localhost:8001/api/stats?chainId=97
 
-# 查看监控服务状态（监控管理API，端口3002）
-curl http://localhost:3002/api/monitor/status
+# 查看监控服务状态（monitor-service 监控管理API，端口8001）
+curl http://localhost:8001/api/monitor/status
 ```
 
 ## 开发指南

@@ -11,7 +11,7 @@ const logger = pino({
   },
 });
 
-const PORT = process.env.API_PORT || 3001;
+const PORT = process.env.API_PORT || 8001;
 
 app.listen(PORT, () => {
   logger.info(`🚀 Monitor API server started on port ${PORT}`);

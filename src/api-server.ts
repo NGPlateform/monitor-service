@@ -399,7 +399,7 @@ app.get('/api/monitor/health', (req, res) => {
 });
 
 // 启动服务器
-const PORT = process.env.MONITOR_API_PORT || 3002;
+const PORT = process.env.MONITOR_API_PORT || 8001;
 app.listen(PORT, () => {
   console.log(`🚀 Monitor Service API running on port ${PORT}`);
 });

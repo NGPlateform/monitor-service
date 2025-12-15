@@ -54,24 +54,24 @@ npm run pm2:logs monitor-bsc-testnet 20
 ### 5. 启动API服务器
 
 ```bash
-# 启动数据查询API（端口3001）
-npm run api-server
+# 启动monitor-service数据查询API（端口8001）
+API_PORT=8001 npm run api-server
 
-# 启动监控管理API（端口3002）
-tsx src/api-server.ts
+# 启动monitor-service监控管理API（端口8001，通常与数据查询API共用端口）
+MONITOR_API_PORT=8001 tsx src/api-server.ts
 ```
 
 ### 6. 验证服务
 
 ```bash
-# 检查数据查询API
-curl http://localhost:3001/health
+# 检查monitor-service数据查询API
+curl http://localhost:8001/health
 
-# 检查监控管理API
-curl http://localhost:3002/api/monitor/health
+# 检查monitor-service监控管理API
+curl http://localhost:8001/api/monitor/health
 
 # 查看监控状态
-curl http://localhost:3002/api/monitor/status
+curl http://localhost:8001/api/monitor/status
 ```
 
 ## 📋 常用命令
@@ -111,20 +111,20 @@ npm run cli start -- --network bsc-testnet --start-block current
 
 ## 📡 API服务
 
-### 数据查询API (端口3001)
+### 数据查询API (monitor-service, 端口8001)
 
 提供合约、事件、函数调用等数据的查询接口。
 
 ```bash
 # 启动服务
-npm run api-server
+API_PORT=8001 npm run api-server
 
 # 查询示例
-curl "http://localhost:3001/api/contracts?chainId=97"
-curl "http://localhost:3001/api/stats"
+curl "http://localhost:8001/api/contracts?chainId=97"
+curl "http://localhost:8001/api/stats"
 ```
 
-### 监控管理API (端口3002)
+### 监控管理API (monitor-service, 端口8001)
 
 提供监控服务状态查询和控制接口。
 
@@ -133,8 +133,8 @@ curl "http://localhost:3001/api/stats"
 tsx src/api-server.ts
 
 # 查询示例
-curl "http://localhost:3002/api/monitor/status"
-curl "http://localhost:3002/api/monitor/status/bsc-testnet"
+curl "http://localhost:8001/api/monitor/status"
+curl "http://localhost:8001/api/monitor/status/bsc-testnet"
 ```
 
 详细API文档请参考 [API_DOCUMENTATION.md](API_DOCUMENTATION.md)

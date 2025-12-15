@@ -100,7 +100,7 @@ MONITOR_DATABASE_URL=mysql://user:password@localhost:3306/ngp_monitor
 
 # API端口
 API_PORT=3001
-MONITOR_API_PORT=3002
+MONITOR_API_PORT=8001
 
 # 日志级别
 LOG_LEVEL=debug
